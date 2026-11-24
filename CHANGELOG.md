@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-11-24 — Google Search Console
+- Added Google's verification file `public/googleeaea7e4f3b258a0f.html` for the URL-prefix property `https://www.kavyawani.indevs.in/`. Keep it: removing it un-verifies the site in Search Console.
+
 ## Phase 06.1 — 2026-11-21 (email buttons)
 - Email buttons (Quick view and Contact) still open the visitor's email app, and now also copy the address and say "Copied … — paste it into your email app". On computers with no email app set up for email links, the click used to appear to do nothing (`src/ui/EmailLink.tsx`).
 - Phone and email links on the Contact page no longer open an empty new tab.

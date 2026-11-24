@@ -179,6 +179,7 @@ One page, ATS-friendly, in the exact format of Kavya's original Word résumé (C
 
 - GitHub Pages, source = **GitHub Actions** (repo Settings → Pages). Custom domain `www.kavyawani.indevs.in`, **Enforce HTTPS** on.
 - `public/CNAME` must contain `www.kavyawani.indevs.in`.
+- **Google Search Console:** URL-prefix property `https://www.kavyawani.indevs.in/`, verified by the file `public/googleeaea7e4f3b258a0f.html` (added 24 Nov 2026). Never delete or edit it. Submit `sitemap.xml` there after adding pages.
 - Domain registered free at **domain.stackryze.com** (indevs.in); its nameservers are ns1/ns2/ns3.stackryze.com. DNS records are managed at **dns.stackryze.com** → zone `kavyawani.indevs.in`, which holds a `CNAME` record: name `www` → `kavya-arch-cmd.github.io`. Do not delete it.
 
 ---
