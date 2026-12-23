@@ -6,6 +6,7 @@ import { worldTime } from './life';
 import { M } from './materials';
 import { sceneTime } from './perf';
 import { Box } from './parts';
+import { DYNAMIC } from './StaticBatch';
 import { signTexture } from './textures';
 
 const WIDTH = 4.9;
@@ -49,7 +50,7 @@ export function Signboard({
     b.rotation.z = t < 3 ? Math.sin(t * 9) * 0.09 * decay : 0;
   });
   return (
-    <group ref={group} position={position} scale={1.08}>
+    <group ref={group} position={position} scale={1.08} userData={DYNAMIC}>
       {[-postX, postX].map((x) => (
         <Box key={x} size={[0.16, boardY + 0.2, 0.16]} position={[x, (boardY + 0.2) / 2, -0.12]} material={M.woodDark} />
       ))}

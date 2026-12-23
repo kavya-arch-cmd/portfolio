@@ -33,6 +33,22 @@ function chaseScale(aspect: number) {
 }
 
 /**
+ * Move `from` towards `to` like a critically damped spring: it keeps its own velocity, so the
+ * camera eases into and out of every move instead of jumping to full speed. `time` is roughly
+ * how long it takes to catch up, in seconds.
+ */
+function springTo(from: THREE.Vector3, to: THREE.Vector3, velocity: THREE.Vector3, time: number, dt: number) {
+  const w = 2 / time;
+  const decay = Math.exp(-w * dt);
+  for (const k of ['x', 'y', 'z'] as const) {
+    const gap = from[k] - to[k];
+    const t = (velocity[k] + w * gap) * dt;
+    velocity[k] = (velocity[k] - w * t) * decay;
+    from[k] = to[k] + (gap + t) * decay;
+  }
+}
+
+/**
  * Full 3D camera:
  * - free orbit / pan / zoom (mouse) or pan / pinch / twist (touch);
  * - while the car drives, a smooth elevated chase view behind it;
@@ -118,37 +134,46 @@ export function CameraRig({
   });
 
   const fwd = useRef(new THREE.Vector3());
-  useFrame((_, dt) => {
+  const posVel = useRef(new THREE.Vector3());
+  const targetVel = useRef(new THREE.Vector3());
+  useFrame((_, frameDt) => {
+    const dt = Math.min(frameDt, 0.1);
     const c = controls.current;
     if (!c) return;
     if (drivingRef.current) mode.current = 'chase';
     else if (mode.current === 'chase') mode.current = focusId ? 'shot' : 'free';
 
     c.enabled = mode.current !== 'chase';
-    let k = 0;
+    let time = 0;
     if (mode.current === 'chase') {
       fwd.current.set(Math.sin(car.heading), 0, Math.cos(car.heading));
       desiredTarget.current.copy(car.pos).addScaledVector(fwd.current, CHASE_AHEAD).setY(0.6);
       desiredPos.current.copy(car.pos).addScaledVector(fwd.current, -CHASE_BACK * chaseK).setY(CHASE_UP * chaseK);
-      k = 2.2;
+      time = 0.5;
     } else if (mode.current === 'shot' && shot) {
       desiredTarget.current.copy(shot.target);
       desiredPos.current.copy(shot.position);
-      k = 1.8;
+      time = 0.6;
     } else if (mode.current === 'home') {
       desiredTarget.current.copy(home.current.target);
       desiredPos.current.copy(home.current.position);
-      k = 2.4;
+      time = 0.55;
     }
 
-    if (k > 0) {
+    if (time > 0) {
       // Never let the zoom limit pull a wider guided view (phones) back in.
       c.maxDistance = Math.max(baseMax.current, desiredPos.current.distanceTo(desiredTarget.current) * 1.05);
-      const a = reducedMotion ? 1 : 1 - Math.exp(-dt * k);
-      camera.position.lerp(desiredPos.current, a);
-      c.target.lerp(desiredTarget.current, a);
+      if (reducedMotion) {
+        camera.position.copy(desiredPos.current);
+        c.target.copy(desiredTarget.current);
+      } else {
+        springTo(camera.position, desiredPos.current, posVel.current, time, dt);
+        springTo(c.target, desiredTarget.current, targetVel.current, time, dt);
+      }
       if (mode.current === 'home' && camera.position.distanceTo(desiredPos.current) < 0.05) mode.current = 'free';
     } else {
+      posVel.current.set(0, 0, 0);
+      targetVel.current.set(0, 0, 0);
       // Free exploring: keep the focus point inside the world.
       const cx = THREE.MathUtils.clamp(c.target.x, WORLD_BOUNDS.minX, WORLD_BOUNDS.maxX);
       const cz = THREE.MathUtils.clamp(c.target.z, WORLD_BOUNDS.minZ, WORLD_BOUNDS.maxZ);

@@ -5,18 +5,19 @@
  * - a light breeze;
  * - now and then a car passing by from one side to the other;
  * - occasional birdsong;
- * - a soft engine hum while the red SUV is driving.
+ * - the red SUV's engine and tyres while it drives (see carSound.ts).
  *
  * Nothing plays until the visitor turns sound on (browsers also require a click first).
  */
+
+import { createCarSound, type CarSound } from './carSound';
 
 type Ctx = AudioContext;
 
 interface Engine {
   ctx: Ctx;
   master: GainNode;
-  engine: GainNode;
-  engineOsc: OscillatorNode[];
+  car: CarSound;
   pink: AudioBuffer;
   timers: number[];
   running: boolean;
@@ -24,6 +25,7 @@ interface Engine {
 
 let eng: Engine | null = null;
 let suspendTimer: number | undefined;
+let lastDrive = 0;
 
 const LEVEL = 0.55;
 
@@ -109,26 +111,10 @@ function build(): Engine {
   gustDepth.gain.value = 450;
   gust.connect(gustDepth).connect(airBp.frequency);
 
-  // Engine hum (silent until the car drives).
-  const engine = ctx.createGain();
-  engine.gain.value = 0;
-  const engineLp = ctx.createBiquadFilter();
-  engineLp.type = 'lowpass';
-  engineLp.frequency.value = 240;
-  engineLp.connect(engine).connect(master);
-  const low = ctx.createOscillator();
-  low.type = 'sawtooth';
-  low.frequency.value = 46;
-  const high = ctx.createOscillator();
-  high.type = 'triangle';
-  high.frequency.value = 92;
-  const highGain = ctx.createGain();
-  highGain.gain.value = 0.5;
-  low.connect(engineLp);
-  high.connect(highGain).connect(engineLp);
+  const car = createCarSound(ctx, master, pink);
 
-  for (const n of [rumbleSrc, airSrc, swell, gust, low, high]) n.start();
-  return { ctx, master, engine, engineOsc: [low, high], pink, timers: [], running: false };
+  for (const n of [rumbleSrc, airSrc, swell, gust]) n.start();
+  return { ctx, master, car, pink, timers: [], running: false };
 }
 
 /** A car passing somewhere off-screen, left to right or right to left. */
@@ -235,16 +221,21 @@ export const ambience = {
     void (hidden ? e.ctx.suspend() : e.ctx.resume());
   },
 
-  /** Fade the engine hum in while the car drives. */
-  setDriving(on: boolean) {
+  /**
+   * Called every frame of a drive with the car's speed (0–1) and throttle (−1 to 1).
+   * The audio itself glides between updates, so ~30 a second is plenty.
+   */
+  drive(speed: number, throttle: number) {
     const e = eng;
-    if (!e) return;
+    if (!e || !e.running) return;
     const now = e.ctx.currentTime;
-    e.engine.gain.cancelScheduledValues(now);
-    e.engine.gain.setValueAtTime(e.engine.gain.value, now);
-    e.engine.gain.linearRampToValueAtTime(on ? 0.16 : 0, now + (on ? 0.8 : 1.2));
-    const [low, high] = e.engineOsc;
-    low.frequency.setTargetAtTime(on ? 58 : 46, now, 0.6);
-    high.frequency.setTargetAtTime(on ? 116 : 92, now, 0.6);
+    if (now - lastDrive < 0.03) return;
+    lastDrive = now;
+    e.car.update(speed, throttle);
+  },
+
+  /** The car has parked (or left the screen): engine off. */
+  park() {
+    eng?.car.off();
   },
 };

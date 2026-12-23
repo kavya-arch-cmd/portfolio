@@ -2,7 +2,7 @@
 
 This file is a complete handover. A new AI assistant (or a new chat) should be able to read only this file and know what exists, what was decided, where we stopped, and how to make each kind of change. Keep it updated after every piece of work.
 
-Last updated: 21 November 2026.
+Last updated: 23 December 2026.
 
 ---
 
@@ -30,7 +30,9 @@ Everything below is **done and live**:
 
 - Phase 05 (21 Nov 2026, live): mobile layout fixes, ambient sound toggle, smoother motion (throttled shadows, adaptive pixel ratio, paused rendering behind pages), WebGL / slow-3D / reduced-motion warnings. See `CHANGELOG.md`.
 
-**All work is committed and live** as of 21 Nov 2026, including Phase 06 (Quick view, search and link previews). The `branding/` folder (LinkedIn banner, tech-stack sheet) is **local only by choice** and is git-ignored — never commit it.
+- Phase 07 (23 Dec 2026): a direct link for every page with working Back button, a proper car sound, and a smoother drive. Committed and pushed 23 Dec 2026.
+
+**Everything up to Phase 06.1 is committed and live** (Quick view, search and link previews, email buttons). The `branding/` folder (LinkedIn banner, tech-stack sheet) is **local only by choice** and is git-ignored — never commit it.
 
 **Open items / waiting on Kavya:**
 1. Certificate files for **Microsoft Excel (SkillCourse, 2026)** and **Web Designing & PHP Development (Asterix Solution, 2024)** — to add dates/"View certificate" links and confirm whether the college is "K P B" or "LBP" Hinduja.
@@ -95,12 +97,16 @@ React 19.3 + TypeScript 7.0 + Vite 8.3 · three.js 0.187 via @react-three/fiber 
 | Path | What it is |
 |---|---|
 | `src/content/portfolio.ts` | **All portfolio text, links, skills, jobs, certificates.** Edit content here. |
+| `src/content/routes.ts` | **Direct links** (`/projects`, `/portfolio`…): path, tab title and search/preview description of every page. Used by the app and by `vite.config.ts`, which writes one HTML file per page. Never change a path: shared links would break |
 | `src/content/destinations.ts` | The five destinations and signboard labels |
 | `src/ui/Sections.tsx` | How each section page renders |
 | `src/ui/ContentPanel.tsx`, `Header.tsx`, `Loader.tsx` | Full-screen page, header/menu, loading screen |
-| `src/ui/ambience.ts`, `Sound.tsx` | Synthesised ambient sound (Web Audio) and the Sound on/off toggle |
+| `src/ui/usePages.ts` | Which page is open, kept in step with the address bar and Back button |
+| `src/ui/EmailLink.tsx` | Email button that also copies the address |
+| `src/ui/ambience.ts`, `carSound.ts`, `Sound.tsx` | Synthesised village sound, the SUV's engine and tyres (Web Audio), and the Sound on/off toggle |
 | `src/ui/webgl.ts`, `Notices.tsx` | WebGL check before the 3D loads; no-WebGL fallback and slow/reduced-motion/context-lost notices |
 | `src/world/perf.tsx` | Frame budget: hitch-proof `sceneTime` clock and throttled shadow-map updates |
+| `src/world/StaticBatch.tsx` | Merges scenery that never moves into one mesh per material. **Anything animated inside it needs `userData={DYNAMIC}`** on its group, or it will appear frozen |
 | `src/styles.css` | All styles (colour tokens at top) |
 | `src/App.tsx` | App shell; lazy-loads the 3D world. Keep three.js imports out of here and `src/ui/*`. |
 | `src/world/World.tsx` | 3D canvas: lights, ground, road, scene parts |
@@ -137,6 +143,8 @@ npm.cmd run preview      # http://localhost:4173
 **Add a certificate** → copy the PDF into `public/certificates/` with a clean lowercase name, add an entry to `certificates` in `portfolio.ts` (`name`, `issuer`, `date`, optional `verifyUrl`, `file: '/certificates/<name>.pdf'`), newest first.
 
 **Add a project** → add to `projects` (full case study, optional screenshot in `public/projects/`) or `otherProjects` (one line, optional link, `status: 'In development'` if unfinished) in `portfolio.ts`.
+
+**Share one page** → send its link, e.g. `https://www.kavyawani.indevs.in/projects`. Paths: `/portfolio` (everything on one page), `/about`, `/projects`, `/skills`, `/experience`, `/certificates`, `/resume`, `/contact`. To add a page, add it to `src/content/routes.ts` and `public/sitemap.xml`.
 
 **Publish** → `git add -A && git commit -m "…" && git push`. GitHub Actions rebuilds and the live site updates in about a minute. Check: https://github.com/kavya-arch-cmd/portfolio/actions. Commit/push only when Kavya asks.
 

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { DestinationId } from '../content/destinations';
+import { ambience } from '../ui/ambience';
 import { CameraRig } from './CameraRig';
 import { Car, type CarState, type DriveRequest } from './Car';
 import { Destinations } from './Destinations';
@@ -15,6 +16,7 @@ import { Birds, LeafBurst, WorldClock } from './life';
 import { FrameBudget, wakeShadows } from './perf';
 import { Periphery } from './Periphery';
 import { Road } from './Road';
+import { StaticBatch } from './StaticBatch';
 import { WEBGL_LOST_EVENT } from './events';
 
 /** Phones and tablets get a lighter shadow map and pixel ratio so the first frame and every frame after stay quick. */
@@ -94,6 +96,10 @@ export function World({
   useEffect(() => {
     if (focusId) wakeShadows(3.2);
   }, [focusId]);
+  // A page opened mid-drive freezes the car: don't leave its engine running.
+  useEffect(() => {
+    if (paused) ambience.park();
+  }, [paused]);
   const [dpr, setDpr] = useState(MAX_DPR);
   return (
     <Canvas
@@ -127,13 +133,15 @@ export function World({
       <FrameBudget drivingRef={drivingRef} />
       <Lights />
       <Meadow />
-      <Village />
-      <Road />
-      <Landscape />
       <Periphery />
       <WorldClock reducedMotion={reducedMotion} />
       <Birds />
-      <Destinations onSelect={onSelect} disabled={driving} arrival={focusId} />
+      <StaticBatch>
+        <Village />
+        <Road />
+        <Landscape />
+        <Destinations onSelect={onSelect} disabled={driving} arrival={focusId} />
+      </StaticBatch>
       <LeafBurst origin={burstOrigin} trigger={focusId?.nonce ?? 0} />
       <Car request={request} reducedMotion={reducedMotion} onArrive={onArrive} car={car} drivingRef={drivingRef} />
       <CameraRig car={car} drivingRef={drivingRef} focusId={focusId} reducedMotion={reducedMotion} />

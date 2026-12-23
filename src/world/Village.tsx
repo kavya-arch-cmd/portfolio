@@ -7,6 +7,7 @@ import { worldTime } from './life';
 import { M } from './materials';
 import { Box, Cyl, Instances, type InstanceItem } from './parts';
 import { clearOfRoad } from './roadPath';
+import { DYNAMIC } from './StaticBatch';
 import { rng } from './textures';
 
 const std = (p: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ roughness: 0.9, ...p });
@@ -61,7 +62,7 @@ function Windmill({ x, z, rot }: { x: number; z: number; rot: number }) {
       <Box size={[0.36, 0.4, 0.1]} position={[0, 2.75, 0.92]} rotation={[-0.09, 0, 0]} material={M.windowLit} />
       {/* hub + sails */}
       <Cyl r={0.13} h={0.7} seg={10} position={[0, 4.45, 0.95]} rotation={[Math.PI / 2, 0, 0]} material={M.woodDark} />
-      <group ref={sails} position={[0, 4.45, 1.32]}>
+      <group ref={sails} position={[0, 4.45, 1.32]} userData={DYNAMIC}>
         <Cyl r={0.2} h={0.16} seg={12} rotation={[Math.PI / 2, 0, 0]} material={M.wood} />
         {[0, 1, 2, 3].map((i) => (
           <Sail key={i} angle={(i * Math.PI) / 2} />

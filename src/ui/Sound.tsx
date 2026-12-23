@@ -23,7 +23,7 @@ function save(on: boolean) {
  * Sound on/off state. Off by default; a returning visitor who left it on hears it again
  * after their first tap or key press (browsers block audio before any interaction).
  */
-export function useSound(driving: boolean) {
+export function useSound() {
   const [on, setOn] = useState(false);
   const onRef = useRef(false);
 
@@ -59,10 +59,6 @@ export function useSound(driving: boolean) {
   }, [set]);
 
   useEffect(() => {
-    ambience.setDriving(on && driving);
-  }, [on, driving]);
-
-  useEffect(() => {
     const onVis = () => ambience.setHidden(document.hidden);
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
@@ -78,7 +74,7 @@ export function SoundToggle({ on, onToggle, className = '' }: { on: boolean; onT
       className={`sound-toggle ${className}`}
       aria-pressed={on}
       onClick={onToggle}
-      title={on ? 'Turn ambient sound off' : 'Turn ambient sound on'}
+      title={on ? 'Turn sound off' : 'Turn on the car and village sounds'}
     >
       <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
         <path d="M2 6h2.5L8 3v10L4.5 10H2z" fill="currentColor" />

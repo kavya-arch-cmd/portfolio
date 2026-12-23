@@ -4,9 +4,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, type MutableRefObject } fr
 import * as THREE from 'three';
 import type { DestinationId } from '../content/destinations';
 import { HOME_U, STOP_U } from './layout';
+import { ambience } from '../ui/ambience';
 import { Box } from './parts';
 import { ROAD_LENGTH, ROAD_Y, roadFrame } from './roadPath';
 import { sceneTime } from './perf';
+import { DYNAMIC, StaticBatch } from './StaticBatch';
 import { contactShadowTexture } from './textures';
 
 /** Live car pose shared with the camera rig. */
@@ -37,13 +39,32 @@ const taillight = new THREE.MeshStandardMaterial({ color: '#7E1A14', emissive: '
 const LANE_OFFSET = 0.22; // drive in the left lane
 const WHEEL_R = 0.24;
 
-/** Trapezoidal velocity profile: smooth acceleration, cruise, smooth deceleration. */
-function travelled(p: number, a = 0.28) {
-  const v = 1 / (1 - a);
-  if (p < a) return (v * p * p) / (2 * a);
-  if (p > 1 - a) return 1 - (v * (1 - p) * (1 - p)) / (2 * a);
-  return v * (a / 2 + (p - a));
+/** Share of a journey spent pulling away and braking. */
+const PULL = 0.36;
+const BRAKE = 0.4;
+const CRUISE = 1 / (1 - (PULL + BRAKE) / 2);
+
+/**
+ * Speed profile whose acceleration also eases in and out, so the car never lurches at a
+ * phase change. Returns the distance covered (0–1), the speed as a share of cruising speed
+ * and the throttle (−1 braking … 1 pulling away) at progress p.
+ */
+function drive(p: number) {
+  const ramp = (x: number) => x * x * x - (x * x * x * x) / 2; // integral of smoothstep
+  const step = (x: number) => x * x * (3 - 2 * x);
+  if (p < PULL) {
+    const x = p / PULL;
+    return { s: CRUISE * PULL * ramp(x), speed: step(x), throttle: 4 * x * (1 - x) };
+  }
+  if (p > 1 - BRAKE) {
+    const x = (1 - p) / BRAKE;
+    return { s: 1 - CRUISE * BRAKE * ramp(x), speed: step(x), throttle: -4 * x * (1 - x) };
+  }
+  return { s: CRUISE * (PULL / 2 + (p - PULL)), speed: 1, throttle: 0.15 };
 }
+
+/** Cruising speed (world units per second) that counts as full speed for the engine sound. */
+const TOP_SPEED = 15;
 
 function SuvModel({ wheelRefs }: { wheelRefs: MutableRefObject<THREE.Group[]> }) {
   const shadowMat = useMemo(
@@ -105,7 +126,7 @@ function SuvModel({ wheelRefs }: { wheelRefs: MutableRefObject<THREE.Group[]> })
           <mesh rotation={[0, 0, Math.PI / 2]} position={[Math.sign(x) * 0.02, 0.02, 0]} material={trim}>
             <cylinderGeometry args={[0.3, 0.3, 0.06, 20, 1, true, Math.PI * 0.5, Math.PI]} />
           </mesh>
-          <group ref={(g) => { if (g) wheelRefs.current[i] = g; }}>
+          <group ref={(g) => { if (g) wheelRefs.current[i] = g; }} userData={DYNAMIC}>
             <mesh rotation={[0, 0, Math.PI / 2]} material={tyre} castShadow>
               <cylinderGeometry args={[WHEEL_R, WHEEL_R, 0.2, 24]} />
             </mesh>
@@ -164,7 +185,7 @@ export function Car({
       from: u.current,
       dist,
       t0: -1,
-      dur: Math.min(7.5, Math.max(1.8, 1.2 + dist / 10)),
+      dur: Math.min(8, Math.max(2.2, 1.5 + dist / 10)),
       id: request.id,
       last: 0,
     };
@@ -173,20 +194,33 @@ export function Car({
 
   const body = useRef<THREE.Group>(null!);
   const pitch = useRef(0);
-  useFrame((_, dt) => {
+  const roll = useRef(0);
+  const lastHeading = useRef(0);
+
+  useEffect(() => () => ambience.park(), []);
+  useFrame((_, frameDt) => {
+    const dt = Math.min(frameDt, 0.1);
     const j = journey.current;
     // Body squats a touch when pulling away and dips when braking; brake lights brighten.
-    const phase = j && j.t0 >= 0 ? Math.min(1, (sceneTime.t - j.t0) / j.dur) : 1;
-    const braking = !!j && phase > 0.72;
-    const target = !j || reducedMotion ? 0 : phase < 0.2 ? -0.03 : braking ? 0.035 : 0;
+    const phase = j ? (j.t0 >= 0 ? Math.min(1, (sceneTime.t - j.t0) / j.dur) : 0) : 1;
+    const motion = drive(phase);
+    const braking = !!j && motion.throttle < -0.05;
+    const target = !j || reducedMotion ? 0 : motion.throttle * -0.035;
     pitch.current += (target - pitch.current) * (1 - Math.exp(-dt * 6));
-    if (body.current) body.current.rotation.x = pitch.current;
+    // …and leans gently out of bends.
+    const turn = Math.atan2(Math.sin(car.heading - lastHeading.current), Math.cos(car.heading - lastHeading.current));
+    lastHeading.current = car.heading;
+    const lean = !j || reducedMotion || dt <= 0 ? 0 : THREE.MathUtils.clamp((turn / dt) * 0.03, -0.045, 0.045);
+    roll.current += (lean - roll.current) * (1 - Math.exp(-dt * 5));
+    if (body.current) body.current.rotation.set(pitch.current, 0, roll.current);
     taillight.emissiveIntensity += ((braking ? 1.6 : 0.4) - taillight.emissiveIntensity) * (1 - Math.exp(-dt * 8));
     if (!j) return;
     const now = sceneTime.t;
     if (j.t0 < 0) j.t0 = now;
     const p = Math.min(1, (now - j.t0) / j.dur);
-    const s = travelled(p) * j.dist;
+    const { s: covered, speed, throttle } = drive(p);
+    const s = covered * j.dist;
+    ambience.drive((speed * CRUISE * j.dist) / j.dur / TOP_SPEED, throttle);
     u.current = (j.from + s / ROAD_LENGTH) % 1;
     place(u.current);
     const spin = (s - j.last) / WHEEL_R;
@@ -195,6 +229,7 @@ export function Car({
     if (p >= 1) {
       journey.current = null;
       drivingRef.current = false;
+      ambience.park();
       arriveRef.current(j.id);
     }
   });
@@ -202,7 +237,9 @@ export function Car({
   return (
     <group ref={group}>
       <group ref={body} scale={1.3}>
-        <SuvModel wheelRefs={wheelRefs} />
+        <StaticBatch>
+          <SuvModel wheelRefs={wheelRefs} />
+        </StaticBatch>
       </group>
     </group>
   );
