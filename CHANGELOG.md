@@ -1,5 +1,9 @@
 # Changelog
 
+## Phase 07.1 — 2026-12-23 (smooth on laptops)
+- Laptops with built-in graphics and display scaling (150%) still dropped about a third of frames during drives. On those GPUs the world is now drawn at pixel ratio 1 while the car drives or the visitor drags, and at full sharpness once it rests (`useSharpness` in `World.tsx`), with a 2048 shadow map. Measured at 1280×640, 150%, on Intel UHD: 39–43 → 58–59 frames per second, late frames 24–37% → 0–1%.
+- The automatic quality switch no longer flips back and forth during a drive.
+
 ## Phase 07 — 2026-12-23 (direct links, car sound, smoother drive)
 - Direct links: `/portfolio` (Quick view), `/about`, `/projects`, `/skills`, `/experience`, `/certificates`, `/resume`, `/contact`. Each opens that page straight away, with its own tab title, search description and link-preview text; the 3D world downloads only if the visitor goes on to it. The browser's Back button now returns to the world instead of leaving the site (`src/content/routes.ts`, `src/ui/usePages.ts`; the build writes one HTML file per page in `vite.config.ts`). Unknown addresses open the world. Sitemap extended.
 - Car sound (`src/ui/carSound.ts`): an engine that revs and changes gear with the car's real speed, plus tyres on the road. It replaces a 46–58 Hz hum that phone and laptop speakers could barely play. Still off until the visitor turns sound on.

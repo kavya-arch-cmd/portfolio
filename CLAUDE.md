@@ -109,7 +109,7 @@ React 19.3 + TypeScript 7.0 + Vite 8.3 · three.js 0.187 via @react-three/fiber 
 | `src/world/StaticBatch.tsx` | Merges scenery that never moves into one mesh per material. **Anything animated inside it needs `userData={DYNAMIC}`** on its group, or it will appear frozen |
 | `src/styles.css` | All styles (colour tokens at top) |
 | `src/App.tsx` | App shell; lazy-loads the 3D world. Keep three.js imports out of here and `src/ui/*`. |
-| `src/world/World.tsx` | 3D canvas: lights, ground, road, scene parts |
+| `src/world/World.tsx` | 3D canvas: lights, ground, road, scene parts; `useSharpness` lowers the pixel ratio during movement on built-in graphics. Test speed at 150% display scaling, not only 100% |
 | `src/world/layout.ts` | Positions of platforms, buildings, signs, car stops (authored coords × `WORLD_SCALE` in `scale.ts`) |
 | `src/world/roadPath.ts`, `Road.tsx` | The road loop and its geometry |
 | `src/world/Car.tsx` | The SUV and journey logic |

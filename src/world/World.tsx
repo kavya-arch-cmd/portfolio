@@ -21,8 +21,59 @@ import { WEBGL_LOST_EVENT } from './events';
 
 /** Phones and tablets get a lighter shadow map and pixel ratio so the first frame and every frame after stay quick. */
 const LIGHT = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-/** Sharpest pixel ratio we render at; the performance monitor steps down to 1 on slow GPUs. */
+/** Sharpest pixel ratio we render at. Modest GPUs drop to 1 while anything large moves (see useSharpness). */
 const MAX_DPR = Math.max(1, Math.min(window.devicePixelRatio || 1, LIGHT ? 1.5 : 2));
+
+/** Laptop graphics built into the processor: fine for a still view, too slow for a moving one at full sharpness. */
+const INTEGRATED = /Intel(?!.*\bArc\b)|Radeon\(TM\) (Vega|Graphics)|Basic Render|SwiftShader/i;
+
+function gpuName(gl: WebGLRenderingContext | WebGL2RenderingContext) {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+}
+
+/** How long after a drive or drag the camera may still be gliding, in ms. */
+const SETTLE = 1700;
+
+/**
+ * Pixel ratio for the current moment. On modest GPUs the view is drawn at 1 while the car
+ * drives or the visitor moves the camera, where the difference is hard to see, and at full
+ * sharpness once it rests. It changes only at the start and end of a movement: resizing the
+ * canvas mid-drive is itself a visible hitch.
+ */
+function useSharpness(driving: boolean) {
+  const [modest, setModest] = useState(false);
+  const [always, setAlways] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [settling, setSettling] = useState(false);
+  const active = driving || dragging;
+  useEffect(() => {
+    if (active) {
+      setSettling(true);
+      return;
+    }
+    const id = window.setTimeout(() => setSettling(false), SETTLE);
+    return () => window.clearTimeout(id);
+  }, [active]);
+  useEffect(() => {
+    const up = () => setDragging(false);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+  }, []);
+  const moving = active || settling;
+  return {
+    dpr: always || (modest && moving) ? 1 : MAX_DPR,
+    onDrag: () => setDragging(true),
+    /** Frames are running slow: go easier on movement from now on. */
+    onSlow: () => setModest(true),
+    /** Slow again and again: stay light all the time. */
+    onVerySlow: () => setAlways(true),
+  };
+}
 
 /**
  * Compiles every material once the scene is mounted, then reports ready after the first
@@ -41,6 +92,9 @@ function Ready({ onReady }: { onReady: () => void }) {
 }
 
 function Lights() {
+  const gl = useThree((s) => s.gl);
+  // A quarter of the shadow pixels on modest GPUs, with a matching blur so edges look the same.
+  const integrated = useMemo(() => INTEGRATED.test(gpuName(gl.getContext())), [gl]);
   return (
     <>
       <hemisphereLight args={['#FFF6E6', '#D2BC9C', 1.45]} />
@@ -49,7 +103,7 @@ function Lights() {
         intensity={2.2}
         color="#FFE6C4"
         castShadow
-        shadow-mapSize={LIGHT ? [2048, 2048] : [4096, 4096]}
+        shadow-mapSize={LIGHT || integrated ? [2048, 2048] : [4096, 4096]}
         shadow-camera-left={-52}
         shadow-camera-right={52}
         shadow-camera-top={42}
@@ -58,7 +112,7 @@ function Lights() {
         shadow-camera-far={130}
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
-        shadow-radius={4}
+        shadow-radius={integrated && !LIGHT ? 2 : 4}
       />
     </>
   );
@@ -100,14 +154,16 @@ export function World({
   useEffect(() => {
     if (paused) ambience.park();
   }, [paused]);
-  const [dpr, setDpr] = useState(MAX_DPR);
+  const { dpr, onDrag, onSlow, onVerySlow } = useSharpness(driving);
   return (
     <Canvas
       shadows="percentage"
       dpr={dpr}
       frameloop={paused ? 'never' : 'always'}
       camera={{ position: [0, 40, 50], fov: 28, near: 0.5, far: 500 }}
+      onPointerDown={onDrag}
       onCreated={(state) => {
+        if (INTEGRATED.test(gpuName(state.gl.getContext()))) onSlow();
         state.gl.toneMapping = THREE.NeutralToneMapping;
         state.gl.toneMappingExposure = 1.12;
         // Soft studio reflections (no network fetch) so paint and gold read as real materials.
@@ -123,13 +179,8 @@ export function World({
       onPointerMissed={() => (document.body.style.cursor = '')}
     >
       <color attach="background" args={['#F3E6D5']} />
-      {/* Drop to a lighter pixel ratio when frames run slow; restore it when they recover. */}
-      <PerformanceMonitor
-        flipflops={3}
-        onDecline={() => setDpr(1)}
-        onIncline={() => setDpr(MAX_DPR)}
-        onFallback={() => setDpr(1)}
-      />
+      {/* Catches slow GPUs we could not recognise by name. */}
+      <PerformanceMonitor flipflops={3} onDecline={onSlow} onFallback={onVerySlow} />
       <FrameBudget drivingRef={drivingRef} />
       <Lights />
       <Meadow />
