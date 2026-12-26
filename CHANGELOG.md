@@ -1,5 +1,9 @@
 # Changelog
 
+## Phase 07.2 — 2026-12-25 (village sound during drives)
+- The village can now be heard while the car drives: the car is quieter, the breeze, birds and passing cars are louder (more so during a drive), and a bird sings at the start of each drive and every few seconds after. The low town rumble keeps its old level. Levels are the `VILLAGE`, `VILLAGE_DRIVING` and `CAR` constants in `src/ui/ambience.ts`.
+- Fixed: opening a page mid-drive could leave the engine sound running behind it. The engine now stops by itself when the car stops sending updates.
+
 ## Phase 07.1 — 2026-12-23 (smooth on laptops)
 - Laptops with built-in graphics and display scaling (150%) still dropped about a third of frames during drives. On those GPUs the world is now drawn at pixel ratio 1 while the car drives or the visitor drags, and at full sharpness once it rests (`useSharpness` in `World.tsx`), with a 2048 shadow map. Measured at 1280×640, 150%, on Intel UHD: 39–43 → 58–59 frames per second, late frames 24–37% → 0–1%.
 - The automatic quality switch no longer flips back and forth during a drive.

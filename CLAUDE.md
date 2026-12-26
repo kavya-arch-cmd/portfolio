@@ -2,7 +2,7 @@
 
 This file is a complete handover. A new AI assistant (or a new chat) should be able to read only this file and know what exists, what was decided, where we stopped, and how to make each kind of change. Keep it updated after every piece of work.
 
-Last updated: 23 December 2026.
+Last updated: 25 December 2026.
 
 ---
 
@@ -103,7 +103,7 @@ React 19.3 + TypeScript 7.0 + Vite 8.3 · three.js 0.187 via @react-three/fiber 
 | `src/ui/ContentPanel.tsx`, `Header.tsx`, `Loader.tsx` | Full-screen page, header/menu, loading screen |
 | `src/ui/usePages.ts` | Which page is open, kept in step with the address bar and Back button |
 | `src/ui/EmailLink.tsx` | Email button that also copies the address |
-| `src/ui/ambience.ts`, `carSound.ts`, `Sound.tsx` | Synthesised village sound, the SUV's engine and tyres (Web Audio), and the Sound on/off toggle |
+| `src/ui/ambience.ts`, `carSound.ts`, `Sound.tsx` | Synthesised village sound, the SUV's engine and tyres (Web Audio), and the Sound on/off toggle. The village must stay audible while the car drives (Kavya's request); balance is set by the constants at the top of `ambience.ts` |
 | `src/ui/webgl.ts`, `Notices.tsx` | WebGL check before the 3D loads; no-WebGL fallback and slow/reduced-motion/context-lost notices |
 | `src/world/perf.tsx` | Frame budget: hitch-proof `sceneTime` clock and throttled shadow-map updates |
 | `src/world/StaticBatch.tsx` | Merges scenery that never moves into one mesh per material. **Anything animated inside it needs `userData={DYNAMIC}`** on its group, or it will appear frozen |

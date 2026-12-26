@@ -17,6 +17,8 @@ type Ctx = AudioContext;
 interface Engine {
   ctx: Ctx;
   master: GainNode;
+  /** Breeze, birds and passing cars: lifted over the engine during a drive. The low rumble is not, as it would boom. */
+  village: GainNode;
   car: CarSound;
   pink: AudioBuffer;
   timers: number[];
@@ -26,8 +28,14 @@ interface Engine {
 let eng: Engine | null = null;
 let suspendTimer: number | undefined;
 let lastDrive = 0;
+let nextDriveBird = 0;
+let stallTimer: number | undefined;
 
 const LEVEL = 0.55;
+/** Village level at rest and during a drive, and the car's level against it. */
+const VILLAGE = 1.4;
+const VILLAGE_DRIVING = 2.4;
+const CAR = 0.6;
 
 function noise(ctx: Ctx, seconds: number, kind: 'brown' | 'pink') {
   const len = Math.floor(ctx.sampleRate * seconds);
@@ -77,6 +85,13 @@ function build(): Engine {
   const limiter = ctx.createDynamicsCompressor();
   master.connect(limiter).connect(ctx.destination);
 
+  const village = ctx.createGain();
+  village.gain.value = VILLAGE;
+  village.connect(master);
+  const carMix = ctx.createGain();
+  carMix.gain.value = CAR;
+  carMix.connect(master);
+
   // Distant traffic: brown noise, low-passed, swelling slowly.
   const rumbleSrc = ctx.createBufferSource();
   rumbleSrc.buffer = noise(ctx, 6, 'brown');
@@ -104,17 +119,17 @@ function build(): Engine {
   airBp.Q.value = 0.5;
   const air = ctx.createGain();
   air.gain.value = 0.05;
-  airSrc.connect(airBp).connect(air).connect(master);
+  airSrc.connect(airBp).connect(air).connect(village);
   const gust = ctx.createOscillator();
   gust.frequency.value = 0.09;
   const gustDepth = ctx.createGain();
   gustDepth.gain.value = 450;
   gust.connect(gustDepth).connect(airBp.frequency);
 
-  const car = createCarSound(ctx, master, pink);
+  const car = createCarSound(ctx, carMix, pink);
 
   for (const n of [rumbleSrc, airSrc, swell, gust]) n.start();
-  return { ctx, master, car, pink, timers: [], running: false };
+  return { ctx, master, village, car, pink, timers: [], running: false };
 }
 
 /** A car passing somewhere off-screen, left to right or right to left. */
@@ -139,7 +154,7 @@ function passingCar(e: Engine) {
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   const p = panner(ctx, -0.8 * dir);
   p.pan.linearRampToValueAtTime(0.8 * dir, t + dur);
-  src.connect(f).connect(g).connect(p).connect(e.master);
+  src.connect(f).connect(g).connect(p).connect(e.village);
   src.start(t, Math.random() * 3);
   src.stop(t + dur + 0.1);
 }
@@ -151,7 +166,7 @@ function birdsong(e: Engine) {
   const notes = 2 + Math.floor(Math.random() * 3);
   const base = 2500 + Math.random() * 1500;
   const p = panner(ctx, Math.random() * 1.4 - 0.7);
-  p.connect(e.master);
+  p.connect(e.village);
   for (let i = 0; i < notes; i++) {
     const t0 = t + i * (0.12 + Math.random() * 0.06);
     const o = ctx.createOscillator();
@@ -224,6 +239,8 @@ export const ambience = {
   /**
    * Called every frame of a drive with the car's speed (0–1) and throttle (−1 to 1).
    * The audio itself glides between updates, so ~30 a second is plenty.
+   * The village stays audible: it is lifted, and birds sing more often than at rest,
+   * because their high notes carry over the engine.
    */
   drive(speed: number, throttle: number) {
     const e = eng;
@@ -232,10 +249,23 @@ export const ambience = {
     if (now - lastDrive < 0.03) return;
     lastDrive = now;
     e.car.update(speed, throttle);
+    // Opening a page mid-drive can let one last frame through after park(): if the updates
+    // stop coming, switch the engine off rather than leave it running behind the page.
+    window.clearTimeout(stallTimer);
+    stallTimer = window.setTimeout(() => ambience.park(), 600);
+    e.village.gain.setTargetAtTime(VILLAGE_DRIVING, now, 0.4);
+    if (now >= nextDriveBird) {
+      // The first update of a drive lands here too, so every drive opens with a bird.
+      birdsong(e);
+      nextDriveBird = now + 1.8 + Math.random() * 1.8;
+    }
   },
 
   /** The car has parked (or left the screen): engine off. */
   park() {
-    eng?.car.off();
+    window.clearTimeout(stallTimer);
+    if (!eng) return;
+    eng.car.off();
+    eng.village.gain.setTargetAtTime(VILLAGE, eng.ctx.currentTime, 0.8);
   },
 };
